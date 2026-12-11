@@ -23,6 +23,7 @@ class FrameVerdict:
     nr: int | None = None
     hex_slice: str = ""
     bay_code: str = ""
+    test_flag: bool = False
     objects: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -43,5 +44,6 @@ class FrameVerdict:
             "nr": self.nr,
             "hex_slice": self.hex_slice,
             "bay_code": self.bay_code,
+            "test_flag": self.test_flag,
             "objects": self.objects,
         }

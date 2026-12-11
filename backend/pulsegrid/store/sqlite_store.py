@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS link_counters (
     u_testfr INTEGER NOT NULL,
     s_frames INTEGER NOT NULL,
     i_frames INTEGER NOT NULL,
+    reject_upgrade INTEGER NOT NULL DEFAULT 0,
     holder_badge TEXT NOT NULL,
     last_seen TEXT NOT NULL,
     window_state TEXT NOT NULL
@@ -123,7 +124,13 @@ class SqliteStore:
 
     def ensure_schema(self) -> None:
         self.conn.executescript(SCHEMA)
+        self._migrate_link_reject_counter()
         self.conn.commit()
+
+    def _migrate_link_reject_counter(self) -> None:
+        cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(link_counters)").fetchall()}
+        if "reject_upgrade" not in cols:
+            self.conn.execute("ALTER TABLE link_counters ADD COLUMN reject_upgrade INTEGER NOT NULL DEFAULT 0")
 
     def _count(self, table: str) -> int:
         allowed = {
@@ -187,6 +194,7 @@ class SqliteStore:
                         "u_testfr": 0,
                         "s_frames": 0,
                         "i_frames": 0,
+                        "reject_upgrade": 0,
                         "holder_badge": "",
                         "last_seen": stamp,
                         "window_state": peer["phase"],
@@ -300,8 +308,8 @@ class SqliteStore:
             INSERT INTO link_counters (
                 common_addr, peer_name, expected_ns, unacked, last_nr, phase,
                 k_max, w_max, u_startdt, u_stopdt, u_testfr, s_frames, i_frames,
-                holder_badge, last_seen, window_state
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                reject_upgrade, holder_badge, last_seen, window_state
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(common_addr) DO UPDATE SET
                 peer_name = excluded.peer_name,
                 expected_ns = excluded.expected_ns,
@@ -315,6 +323,7 @@ class SqliteStore:
                 u_testfr = excluded.u_testfr,
                 s_frames = excluded.s_frames,
                 i_frames = excluded.i_frames,
+                reject_upgrade = excluded.reject_upgrade,
                 holder_badge = excluded.holder_badge,
                 last_seen = excluded.last_seen,
                 window_state = excluded.window_state
@@ -333,6 +342,7 @@ class SqliteStore:
                 row["u_testfr"],
                 row["s_frames"],
                 row["i_frames"],
+                row["reject_upgrade"],
                 row["holder_badge"],
                 row["last_seen"],
                 row["window_state"],

@@ -50,6 +50,7 @@ class Dispatcher:
             inbox_id = self.store.insert_inbox(batch_no, hex_body.strip(), note, len(verdicts), badge)
             ledger_rows = 0
             quarantine_rows = 0
+            rejected_rows = 0
             for item in verdicts:
                 if item.disposition == "ledger":
                     for obj in item.objects:
@@ -88,6 +89,9 @@ class Dispatcher:
                         }
                     )
                     quarantine_rows += 1
+                elif item.disposition == "reject":
+                    # 甲路径：无状态硬拒。不写遥测册、不写隔离廊（不留原始测试载荷），仅累加拒升计数。
+                    rejected_rows += 1
             for slot in slots.values():
                 if slot.dirty:
                     self.store.save_link(slot.to_row())
@@ -97,6 +101,7 @@ class Dispatcher:
             "frame_count": len(verdicts),
             "ledger_rows": ledger_rows,
             "quarantine_rows": quarantine_rows,
+            "rejected_rows": rejected_rows,
             "frames": [item.to_dict() for item in verdicts],
         }
 
@@ -189,6 +194,11 @@ class Dispatcher:
         view = decode_asdu(apci.asdu, self.catalog)
         if view.error_code:
             return self._from_view(index, hx, view, "quarantine", view.error_code, view.error_text, apci.ns, apci.nr), view.common_addr or None
+        # 甲路径（厂站唯一口径，选定不调头）：携带 P/T 测试标志位或测试命令类型的远动帧当场无状态硬拒。
+        # 该判定先于一切业务校验，确保带标帧绝不因别的原因被降级进隔离廊而留存原始测试载荷。
+        # 不触碰接收序列窗口、不进遥测册、不进隔离廊，仅增拒升计数并要求重发正式帧。
+        if view.test_flag or view.formal == 0:
+            return self._hard_reject_test(index, view, slots, apci.ns, apci.nr), view.common_addr
         if not cot_fits(view.direction, view.cot):
             return self._from_view(index, hx, view, "quarantine", "COT_MISMATCH", "", apci.ns, apci.nr), view.common_addr
         shaped, clash = self._shape_objects(view)
@@ -207,13 +217,6 @@ class Dispatcher:
             verdict = self._from_view(index, hx, view, "quarantine", decision.reason, decision.detail, apci.ns, apci.nr)
             verdict.objects = []
             return verdict, view.common_addr
-        if view.formal == 0:
-            slot.u_testfr += 1
-            summary = "、".join(obj["value_text"] for obj in shaped) or view.type_name
-            verdict = self._from_view(index, hx, view, "link", "", "", apci.ns, apci.nr)
-            verdict.summary = f"测试不入册 · {summary}"
-            verdict.objects = shaped
-            return verdict, view.common_addr
         verdict = self._from_view(index, hx, view, "ledger", "", "", apci.ns, apci.nr)
         verdict.objects = shaped
         verdict.summary = "、".join(obj["value_text"] for obj in shaped) or view.type_name
@@ -221,6 +224,35 @@ class Dispatcher:
             verdict.ioa = shaped[0]["ioa"]
             verdict.bay_code = shaped[0]["bay_code"]
         return verdict, view.common_addr
+
+    def _hard_reject_test(self, index, view: AsduView, slots, ns, nr) -> FrameVerdict:
+        """甲路径：带测试标志帧当场无状态硬拒。只动拒升计数，不碰序列窗口、不存载荷。"""
+        common = view.common_addr
+        slot = self._slot_for(slots, common)
+        if slot is not None:
+            # 仅拒升计数 +1；刻意不调用 accept_i/observe_i，序列期望与未确认积压保持原样。
+            slot.reject_upgrade += 1
+            slot._touch()
+        ioa = view.objects[0].ioa if view.objects else None
+        verdict = FrameVerdict(
+            index=index,
+            kind="I",
+            disposition="reject",
+            summary=explain("TEST_FLAG_REJECT"),
+            reason_code="TEST_FLAG_REJECT",
+            reason_text=explain("TEST_FLAG_REJECT"),
+            type_id=view.type_id,
+            type_name=view.type_name,
+            cot=view.cot,
+            cot_name=view.cot_name,
+            common_addr=common,
+            ioa=ioa,
+            ns=ns,
+            nr=nr,
+            hex_slice="",
+        )
+        verdict.test_flag = True
+        return verdict
 
     def _shape_objects(self, view: AsduView):
         shaped: list[dict] = []

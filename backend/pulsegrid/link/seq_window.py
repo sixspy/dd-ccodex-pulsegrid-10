@@ -78,6 +78,7 @@ class PeerSlot:
     u_testfr: int = 0
     s_frames: int = 0
     i_frames: int = 0
+    reject_upgrade: int = 0
     holder: str = ""
     last_seen: str = ""
     dirty: bool = False
@@ -131,6 +132,7 @@ class PeerSlot:
             "u_testfr": self.u_testfr,
             "s_frames": self.s_frames,
             "i_frames": self.i_frames,
+            "reject_upgrade": self.reject_upgrade,
             "holder_badge": self.holder,
             "last_seen": self.last_seen,
             "window_state": snap["phase"],
@@ -155,6 +157,7 @@ class PeerSlot:
             u_testfr=int(row["u_testfr"]),
             s_frames=int(row["s_frames"]),
             i_frames=int(row["i_frames"]),
+            reject_upgrade=int(row["reject_upgrade"]) if "reject_upgrade" in row.keys() else 0,
             holder=str(row["holder_badge"] or ""),
             last_seen=str(row["last_seen"] or ""),
         )

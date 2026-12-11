@@ -85,6 +85,17 @@ textarea { min-height: 140px; resize: vertical; width: 100%; }
   padding: 4px 10px;
   color: var(--mint);
 }
+.pill.alarm { color: var(--danger); border-color: var(--danger); }
+td.alarm { color: var(--danger); font-weight: 700; }
+.testflag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  color: var(--danger);
+  font-size: 12px;
+}
 .bay, .pane, .dock-col {
   border-right: 1px solid var(--line);
   background: var(--panel-2);

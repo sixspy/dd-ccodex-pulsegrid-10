@@ -20,6 +20,11 @@ class InfoObject:
     raw_hex: str = ""
 
 
+# IEC 60870-5-101/104 §7.2.3：传送原因字节最高位是 P/T 测试位，置位表示该帧仅用于联调测试。
+COT_TEST_BIT = 0x80
+COT_VALUE_MASK = 0x7F
+
+
 @dataclass
 class AsduView:
     type_id: int = 0
@@ -33,6 +38,7 @@ class AsduView:
     cot_name: str = ""
     originator: int = 0
     common_addr: int = 0
+    test_flag: bool = False
     objects: list[InfoObject] = field(default_factory=list)
     error_code: str = ""
     error_text: str = ""
@@ -98,7 +104,10 @@ def decode_asdu(payload: bytes, catalog: TypeCatalog) -> AsduView:
     vsq = payload[1]
     view.count = vsq & 0x7F
     view.sequential = bool(vsq & 0x80)
-    view.cot = payload[2]
+    cot_raw = payload[2]
+    view.test_flag = bool(cot_raw & COT_TEST_BIT)
+    # 基础原因剥离 P/T 测试位；测试位的拦截在管道按厂站选定口径统一处理，这里只如实译码。
+    view.cot = cot_raw & COT_VALUE_MASK
     view.originator = payload[3]
     view.cot_name = cot_label(view.cot)
     view.common_addr = payload[4] | (payload[5] << 8)

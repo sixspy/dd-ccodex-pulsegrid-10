@@ -25,6 +25,7 @@ TEXT = {
     "BACKLOG": "未确认I帧超过窗口k",
     "DUAL_MASTER": "另一工牌仍占用未确认窗口",
     "LINK_STOPPED": "链路停传期间收到I帧",
+    "TEST_FLAG_REJECT": "带测试标志帧无状态硬拒，遥测册零增，请摘除测试位后以正式标志重发",
 }
 
 

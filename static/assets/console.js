@@ -49,6 +49,9 @@ createApp({
       if (!found) return "未选间隔时，启动帧记到链路广播";
       return `当前公共地址 ${found.station.common_addr} · ${found.station.link_phase}`;
     });
+    const rejectCount = computed(() =>
+      links.value.reduce((sum, row) => sum + (Number(row.reject_upgrade) || 0), 0)
+    );
 
     function tick() {
       const now = new Date();
@@ -196,7 +199,7 @@ createApp({
     return {
       badge, pin, me, stations, inbox, telemetry, quarantine, links, frames,
       batchNo, hexBody, note, selected, clock, error, busy, signedIn,
-      visibleTelemetry, visibleQuarantine, linkHint, selectedBay,
+      visibleTelemetry, visibleQuarantine, linkHint, selectedBay, rejectCount,
       enter, logout, chooseBay, fillSample, preview, ingest, showRow,
     };
   },
@@ -220,6 +223,7 @@ createApp({
         <div class="pills">
           <span class="pill">遥测 {{ telemetry.length }}</span>
           <span class="pill">隔离 {{ quarantine.length }}</span>
+          <span class="pill" :class="{ alarm: rejectCount > 0 }">拒升 {{ rejectCount }}</span>
           <span class="pill">链路 {{ links.length }}</span>
         </div>
         <button @click="logout">交班</button>
@@ -259,13 +263,14 @@ createApp({
           <div class="decode">
             <div v-if="!frames.length" class="empty">预览或入册后，帧裁决显示在这里。</div>
             <article v-for="frame in frames" :key="frame.index" class="frame">
-              <div :class="frame.disposition === 'quarantine' ? 'bad' : (frame.disposition === 'link' ? 'linkish' : 'ok')">
-                #{{ frame.index }} {{ frame.kind }} · {{ frame.disposition === 'ledger' ? '入册' : (frame.disposition === 'link' ? '链路' : '隔离') }}
+              <div :class="frame.disposition === 'quarantine' || frame.disposition === 'reject' ? 'bad' : (frame.disposition === 'link' ? 'linkish' : 'ok')">
+                #{{ frame.index }} {{ frame.kind }} · {{ frame.disposition === 'ledger' ? '入册' : (frame.disposition === 'link' ? '链路' : (frame.disposition === 'reject' ? '硬拒' : '隔离')) }}<span v-if="frame.test_flag" class="testflag">带测试位</span>
               </div>
               <div>{{ frame.summary }}</div>
               <div class="muted" v-if="frame.type_name">{{ frame.type_name }} · {{ frame.cot_name }} · IOA {{ frame.ioa }}</div>
               <div class="bad" v-if="frame.reason_text">{{ frame.reason_text }}</div>
               <div class="hex" v-if="frame.hex_slice">{{ frame.hex_slice }}</div>
+              <div v-if="frame.disposition === 'reject'" class="muted">遥测册零增 · 隔离廊不留证 · 请主站摘除测试位后重发正式标志报文</div>
             </article>
           </div>
         </div>
@@ -304,13 +309,14 @@ createApp({
         <div class="dock-col">
           <h2>链路窗</h2>
           <table>
-            <thead><tr><th>对端</th><th>相位</th><th>待收</th><th>积压</th></tr></thead>
+            <thead><tr><th>对端</th><th>相位</th><th>待收</th><th>积压</th><th>拒升</th></tr></thead>
             <tbody>
               <tr v-for="row in links" :key="row.common_addr">
                 <td>{{ row.peer_name }}</td>
                 <td>{{ row.phase }}</td>
                 <td>{{ row.expected_ns }}</td>
                 <td>{{ row.unacked }}</td>
+                <td :class="{ alarm: row.reject_upgrade > 0 }">{{ row.reject_upgrade || 0 }}</td>
               </tr>
             </tbody>
           </table>
